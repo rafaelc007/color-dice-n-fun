@@ -36,6 +36,11 @@
         },
         {
           "type": "raw",
+          "name": "DIE_D10",
+          "file": "images/die_d10.pdc"
+        },
+        {
+          "type": "raw",
           "name": "DIE_D20",
           "file": "images/die_d20.pdc"
         }
