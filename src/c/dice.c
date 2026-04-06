@@ -53,7 +53,8 @@ static const DotSpec s_d6_dots[6][6] = {
 // ============================================================
 // Internal: draw a D6 face centred at (cx, cy) with given side
 // ============================================================
-static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value) {
+static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value,
+                        GColor face_color, GColor dot_color) {
   if (value < 1 || value > 6) return;
 
   int16_t half   = side / 2;
@@ -64,17 +65,17 @@ static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value) {
 
   GRect face = GRect(center.x - half, center.y - half, side, side);
 
-  // White rounded-rect face
-  graphics_context_set_fill_color(ctx, GColorWhite);
+  // Die face fill
+  graphics_context_set_fill_color(ctx, face_color);
   graphics_fill_rect(ctx, face, corner, GCornersAll);
 
-  // Black border (2 px)
-  graphics_context_set_stroke_color(ctx, GColorBlack);
+  // Border stroke
+  graphics_context_set_stroke_color(ctx, dot_color);
   graphics_context_set_stroke_width(ctx, 2);
   graphics_draw_round_rect(ctx, face, corner);
 
-  // Black dots
-  graphics_context_set_fill_color(ctx, GColorBlack);
+  // Pip dots
+  graphics_context_set_fill_color(ctx, dot_color);
   int ndots = s_d6_num_dots[value - 1];
   for (int i = 0; i < ndots; i++) {
     GPoint dp = GPoint(
@@ -88,7 +89,7 @@ static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value) {
 // ============================================================
 // Public: dice_draw
 // ============================================================
-void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds) {
+void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors) {
   // Die face: 60 % of the shortest canvas dimension
   int16_t short_side = canvas_bounds.size.w < canvas_bounds.size.h
                        ? canvas_bounds.size.w : canvas_bounds.size.h;
@@ -102,7 +103,8 @@ void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds) {
 
   switch (dice->type) {
     case DICE_TYPE_D6:
-      prv_draw_d6(ctx, center, side, dice->current_display_value);
+      prv_draw_d6(ctx, center, side, dice->current_display_value,
+                  colors.face, colors.dot);
       break;
     // future dice types handled here
     default:

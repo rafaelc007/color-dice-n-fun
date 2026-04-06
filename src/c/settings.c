@@ -19,7 +19,7 @@ const char *BG_COLOR_LABELS[NUM_BG_COLORS] = {
 };
 
 const char *DIE_COLOR_LABELS[NUM_DIE_COLORS] = {
-  "White", "Lt. Grey", "Yellow", "Blue", "Red", "Green", "Dark",
+  "White", "Yellow", "Blue", "Red", "Green", "Dark",
 };
 
 // ============================================================
@@ -35,4 +35,35 @@ void settings_init(void) {
   g_settings.shake_to_roll = false;
   g_settings.bg_color      = BG_GREEN;
   g_settings.die_color     = DIE_WHITE;
+}
+
+// ============================================================
+// settings_get_bg_color — map BgColorOption to GColor
+// ============================================================
+GColor settings_get_bg_color(void) {
+  switch (g_settings.bg_color) {
+    case BG_GREEN:  return GColorMayGreen;
+    case BG_BLUE:   return GColorOxfordBlue;
+    case BG_RED:    return GColorDarkCandyAppleRed;
+    case BG_DARK:   return GColorBlack;
+    case BG_YELLOW: return GColorYellow;
+    case BG_ORANGE: return GColorOrange;
+    default:        return GColorMayGreen;
+  }
+}
+
+// ============================================================
+// settings_get_die_colors — map DieColorOption to DieColors
+// Dark faces get white dots/border; light faces get black.
+// ============================================================
+DieColors settings_get_die_colors(void) {
+  switch (g_settings.die_color) {
+    case DIE_WHITE:  return (DieColors){ GColorWhite,            GColorBlack };
+    case DIE_YELLOW: return (DieColors){ GColorPastelYellow,     GColorBlack };
+    case DIE_BLUE:   return (DieColors){ GColorCobaltBlue,       GColorWhite };
+    case DIE_RED:    return (DieColors){ GColorFolly,            GColorWhite };
+    case DIE_GREEN:  return (DieColors){ GColorMediumAquamarine, GColorBlack };
+    case DIE_DARK:   return (DieColors){ GColorDarkGray,         GColorWhite };
+    default:         return (DieColors){ GColorWhite,            GColorBlack };
+  }
 }

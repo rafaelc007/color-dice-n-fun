@@ -28,7 +28,6 @@ extern const char *BG_COLOR_LABELS[NUM_BG_COLORS];
 
 typedef enum {
   DIE_WHITE = 0,
-  DIE_LIGHT_GREY,
   DIE_YELLOW,
   DIE_BLUE,
   DIE_RED,
@@ -54,3 +53,9 @@ extern AppSettings g_settings;
 
 // Set g_settings to sensible defaults: d6, no shake, green bg, white die.
 void settings_init(void);
+
+// Return the GColor corresponding to g_settings.bg_color.
+GColor settings_get_bg_color(void);
+
+// Return the DieColors (face + dot) corresponding to g_settings.die_color.
+DieColors settings_get_die_colors(void);

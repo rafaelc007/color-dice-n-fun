@@ -82,7 +82,7 @@ static void prv_menu_window_load(Window *window) {
 
   // Build menu items
   s_items[ROW_DIE_TYPE] = (SimpleMenuItem) {
-    .title    = "Die Type",
+    .title    = "Dice Type",
     .subtitle = s_subtitles[ROW_DIE_TYPE],
     .callback = prv_select_cb,
   };
@@ -97,7 +97,7 @@ static void prv_menu_window_load(Window *window) {
     .callback = prv_select_cb,
   };
   s_items[ROW_DIE_COLOR] = (SimpleMenuItem) {
-    .title    = "Die Color",
+    .title    = "Dice Color",
     .subtitle = s_subtitles[ROW_DIE_COLOR],
     .callback = prv_select_cb,
   };

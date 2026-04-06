@@ -53,11 +53,19 @@ static void anim_timer_callback(void *context) {
 static void canvas_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
 
-  // Dark-green felt background
-  graphics_context_set_fill_color(ctx, GColorDarkGreen);
+  // Background from current settings
+  graphics_context_set_fill_color(ctx, settings_get_bg_color());
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  dice_draw(ctx, &s_die, bounds);
+  // Die face + dot colors from current settings
+  DieColors die_colors = settings_get_die_colors();
+  dice_draw(ctx, &s_die, bounds, die_colors);
+}
+
+// Redraw the canvas whenever this window returns to the top of the
+// stack — including after the settings menu is popped.
+static void window_appear(Window *window) {
+  layer_mark_dirty(s_canvas_layer);
 }
 
 // ============================================================
@@ -154,6 +162,7 @@ static void init(void) {
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers) {
     .load   = window_load,
+    .appear = window_appear,
     .unload = window_unload,
   });
   window_stack_push(s_window, true);

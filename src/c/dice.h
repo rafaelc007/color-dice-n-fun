@@ -36,10 +36,19 @@ typedef struct {
 } Dice;
 
 // ============================================================
-// Drawing
-// Renders the die face centred within canvas_bounds.
+// Colors passed into the drawing functions
 // ============================================================
-void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds);
+typedef struct {
+  GColor face;  // die body fill
+  GColor dot;   // pips + border stroke
+} DieColors;
+
+// ============================================================
+// Drawing
+// Renders the die face centred within canvas_bounds using the
+// supplied colors.
+// ============================================================
+void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors);
 
 // ============================================================
 // Animation
