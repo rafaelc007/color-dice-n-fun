@@ -50,6 +50,13 @@ typedef struct {
 // ============================================================
 void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors);
 
+// Call once in window_load with the canvas bounds.
+// Pre-allocates GPath objects sized to fit the canvas.
+void dice_paths_create(GRect canvas_bounds);
+
+// Call once in window_unload. Frees all GPath objects.
+void dice_paths_destroy(void);
+
 // ============================================================
 // Animation
 // ============================================================

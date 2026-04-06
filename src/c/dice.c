@@ -1,5 +1,6 @@
 #include "dice.h"
 #include <stdlib.h>
+#include <stdio.h>
 
 // ============================================================
 // Animation timing (at a fixed 50 ms timer interval)
@@ -87,13 +88,118 @@ static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value,
 }
 
 // ============================================================
+// GPath storage (created once per session in dice_paths_create)
+// ============================================================
+static GPath  *s_path_d4  = NULL;
+static GPath  *s_path_d10 = NULL;
+static GPath  *s_path_d20 = NULL;
+
+static GPoint  s_d4_pts[3];
+static GPoint  s_d10_pts[4];
+static GPoint  s_d20_pts[5];
+
+// Helper: compute how large the die face will be for given canvas bounds
+static int16_t prv_compute_side(GRect canvas_bounds) {
+  int16_t short_side = canvas_bounds.size.w < canvas_bounds.size.h
+                       ? canvas_bounds.size.w : canvas_bounds.size.h;
+  return (short_side * 60) / 100;
+}
+
+// ============================================================
+// Public: dice_paths_create
+// Call once in window_load with the actual canvas bounds.
+// ============================================================
+void dice_paths_create(GRect canvas_bounds) {
+  int16_t side = prv_compute_side(canvas_bounds);
+  int16_t R = side / 2;
+
+  // D4 — equilateral triangle, point up
+  // Vertices: top centre, bottom-right, bottom-left (wound clockwise)
+  for (int i = 0; i < 3; i++) {
+    int32_t angle = (TRIG_MAX_ANGLE * i) / 3;  // 0, 120, 240 degrees
+    s_d4_pts[i] = GPoint(
+      (int16_t)(((int32_t)R * sin_lookup(angle)) / TRIG_MAX_RATIO),
+      (int16_t)(-(((int32_t)R * cos_lookup(angle)) / TRIG_MAX_RATIO))
+    );
+  }
+  GPathInfo d4_info = { .num_points = 3, .points = s_d4_pts };
+  s_path_d4 = gpath_create(&d4_info);
+
+  // D10 — upright diamond (taller than wide)
+  int16_t Rw = (R * 2) / 3;  // horizontal half-width
+  s_d10_pts[0] = GPoint(0,   -R);   // top
+  s_d10_pts[1] = GPoint(Rw,   0);   // right
+  s_d10_pts[2] = GPoint(0,    R);   // bottom
+  s_d10_pts[3] = GPoint(-Rw,  0);   // left
+  GPathInfo d10_info = { .num_points = 4, .points = s_d10_pts };
+  s_path_d10 = gpath_create(&d10_info);
+
+  // D20 — regular pentagon, point up
+  for (int i = 0; i < 5; i++) {
+    int32_t angle = (TRIG_MAX_ANGLE * i) / 5;
+    s_d20_pts[i] = GPoint(
+      (int16_t)(((int32_t)R * sin_lookup(angle)) / TRIG_MAX_RATIO),
+      (int16_t)(-(((int32_t)R * cos_lookup(angle)) / TRIG_MAX_RATIO))
+    );
+  }
+  GPathInfo d20_info = { .num_points = 5, .points = s_d20_pts };
+  s_path_d20 = gpath_create(&d20_info);
+}
+
+// ============================================================
+// Public: dice_paths_destroy
+// ============================================================
+void dice_paths_destroy(void) {
+  if (s_path_d4)  { gpath_destroy(s_path_d4);  s_path_d4  = NULL; }
+  if (s_path_d10) { gpath_destroy(s_path_d10); s_path_d10 = NULL; }
+  if (s_path_d20) { gpath_destroy(s_path_d20); s_path_d20 = NULL; }
+}
+
+// ============================================================
+// Internal: draw a numbered polygon (D4, D10, D20)
+// path     — pre-created GPath (polygon outline, relative to origin)
+// center   — anchor point on canvas
+// value    — number to write
+// text_dy  — vertical nudge for the number (0 = centered)
+// ============================================================
+static void prv_draw_numbered(GContext *ctx, GPoint center, GPath *path,
+                               int value, GColor face_color, GColor dot_color,
+                               int16_t text_dy) {
+  if (!path) return;
+
+  gpath_move_to(path, center);
+
+  // Fill face
+  graphics_context_set_fill_color(ctx, face_color);
+  gpath_draw_filled(ctx, path);
+
+  // Border
+  graphics_context_set_stroke_color(ctx, dot_color);
+  graphics_context_set_stroke_width(ctx, 2);
+  gpath_draw_outline(ctx, path);
+
+  // Number text
+  char buf[4];
+  snprintf(buf, sizeof(buf), "%d", value);
+  GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+  int16_t text_h = 34;   // approximate bounding height for GOTHIC_28
+  int16_t text_w = 40;
+  GRect text_rect = GRect(
+    center.x - text_w / 2,
+    center.y - text_h / 2 + text_dy,
+    text_w,
+    text_h
+  );
+  graphics_context_set_text_color(ctx, dot_color);
+  graphics_draw_text(ctx, buf, font, text_rect,
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
+// ============================================================
 // Public: dice_draw
 // ============================================================
 void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors) {
-  // Die face: 60 % of the shortest canvas dimension
-  int16_t short_side = canvas_bounds.size.w < canvas_bounds.size.h
-                       ? canvas_bounds.size.w : canvas_bounds.size.h;
-  int16_t side = (short_side * 60) / 100;
+  int16_t side = prv_compute_side(canvas_bounds);
 
   // Centre of the canvas area
   GPoint center = GPoint(
@@ -101,12 +207,24 @@ void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors c
     canvas_bounds.origin.y + canvas_bounds.size.h / 2
   );
 
+  int val = dice->current_display_value;
+
   switch (dice->type) {
-    case DICE_TYPE_D6:
-      prv_draw_d6(ctx, center, side, dice->current_display_value,
-                  colors.face, colors.dot);
+    case DICE_TYPE_D4:
+      prv_draw_numbered(ctx, center, s_path_d4, val,
+                        colors.face, colors.dot, 0);
       break;
-    // future dice types handled here
+    case DICE_TYPE_D6:
+      prv_draw_d6(ctx, center, side, val, colors.face, colors.dot);
+      break;
+    case DICE_TYPE_D10:
+      prv_draw_numbered(ctx, center, s_path_d10, val,
+                        colors.face, colors.dot, -2);
+      break;
+    case DICE_TYPE_D20:
+      prv_draw_numbered(ctx, center, s_path_d20, val,
+                        colors.face, colors.dot, -2);
+      break;
     default:
       break;
   }

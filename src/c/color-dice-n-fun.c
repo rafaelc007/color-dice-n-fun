@@ -65,6 +65,17 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
 // Redraw the canvas whenever this window returns to the top of the
 // stack — including after the settings menu is popped.
 static void window_appear(Window *window) {
+  // Sync die type from settings; reset display value if out of range
+  DiceType new_type = DIE_TYPE_SEQUENCE[g_settings.die_type_idx];
+  if (s_die.type != new_type) {
+    s_die.type = new_type;
+    int max_val = (int)new_type;
+    if (s_die.current_display_value > max_val) {
+      s_die.current_display_value = 1;
+      s_die.result_value = 1;
+    }
+    s_die.state = DICE_STATE_IDLE;
+  }
   layer_mark_dirty(s_canvas_layer);
 }
 
@@ -111,6 +122,9 @@ static void window_load(Window *window) {
   layer_set_update_proc(s_canvas_layer, canvas_update_proc);
   layer_add_child(root, s_canvas_layer);
 
+  // Pre-allocate die shape paths sized to this canvas
+  dice_paths_create(canvas_bounds);
+
   // Load icon bitmaps from resources
   s_icon_up     = gbitmap_create_with_resource(RESOURCE_ID_ICON_UP);
   s_icon_select = gbitmap_create_with_resource(RESOURCE_ID_ICON_SELECT);
@@ -125,9 +139,9 @@ static void window_load(Window *window) {
   action_bar_layer_set_click_config_provider(s_action_bar, click_config_provider);
   action_bar_layer_add_to_window(s_action_bar, window);
 
-  // Initialise die — show face 1 at rest
+  // Initialise die from settings — die type and face 1 at rest
   s_die = (Dice) {
-    .type                  = DICE_TYPE_D6,
+    .type                  = DIE_TYPE_SEQUENCE[g_settings.die_type_idx],
     .state                 = DICE_STATE_IDLE,
     .current_display_value = 1,
     .result_value          = 1,
@@ -142,6 +156,7 @@ static void window_unload(Window *window) {
     s_anim_timer = NULL;
   }
 
+  dice_paths_destroy();
   layer_destroy(s_canvas_layer);
 
   action_bar_layer_remove_from_window(s_action_bar);
