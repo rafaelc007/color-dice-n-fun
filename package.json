@@ -33,6 +33,11 @@
           "type": "png",
           "name": "ICON_DOWN",
           "file": "images/icon_action_down.png"
+        },
+        {
+          "type": "raw",
+          "name": "DIE_D20",
+          "file": "images/die_d20.pdc"
         }
       ]
     }

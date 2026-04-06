@@ -92,11 +92,12 @@ static void prv_draw_d6(GContext *ctx, GPoint center, int16_t side, int value,
 // ============================================================
 static GPath  *s_path_d4  = NULL;
 static GPath  *s_path_d10 = NULL;
-static GPath  *s_path_d20 = NULL;
 
 static GPoint  s_d4_pts[3];
 static GPoint  s_d10_pts[4];
-static GPoint  s_d20_pts[5];
+
+// D20 uses a PDC (Pebble Draw Command) image loaded from resources
+static GDrawCommandImage *s_d20_image = NULL;
 
 // Helper: compute how large the die face will be for given canvas bounds
 static int16_t prv_compute_side(GRect canvas_bounds) {
@@ -134,16 +135,8 @@ void dice_paths_create(GRect canvas_bounds) {
   GPathInfo d10_info = { .num_points = 4, .points = s_d10_pts };
   s_path_d10 = gpath_create(&d10_info);
 
-  // D20 — regular pentagon, point up
-  for (int i = 0; i < 5; i++) {
-    int32_t angle = (TRIG_MAX_ANGLE * i) / 5;
-    s_d20_pts[i] = GPoint(
-      (int16_t)(((int32_t)R * sin_lookup(angle)) / TRIG_MAX_RATIO),
-      (int16_t)(-(((int32_t)R * cos_lookup(angle)) / TRIG_MAX_RATIO))
-    );
-  }
-  GPathInfo d20_info = { .num_points = 5, .points = s_d20_pts };
-  s_path_d20 = gpath_create(&d20_info);
+  // D20 — loaded from PDC resource (icosahedron wireframe)
+  s_d20_image = gdraw_command_image_create_with_resource(RESOURCE_ID_DIE_D20);
 }
 
 // ============================================================
@@ -152,7 +145,7 @@ void dice_paths_create(GRect canvas_bounds) {
 void dice_paths_destroy(void) {
   if (s_path_d4)  { gpath_destroy(s_path_d4);  s_path_d4  = NULL; }
   if (s_path_d10) { gpath_destroy(s_path_d10); s_path_d10 = NULL; }
-  if (s_path_d20) { gpath_destroy(s_path_d20); s_path_d20 = NULL; }
+  if (s_d20_image) { gdraw_command_image_destroy(s_d20_image); s_d20_image = NULL; }
 }
 
 // ============================================================
@@ -196,6 +189,53 @@ static void prv_draw_numbered(GContext *ctx, GPoint center, GPath *path,
 }
 
 // ============================================================
+// Internal: recolor callback for PDC draw commands
+// ============================================================
+static bool prv_recolor_cb(GDrawCommand *cmd, uint32_t index, void *context) {
+  DieColors *colors = (DieColors *)context;
+  gdraw_command_set_stroke_color(cmd, colors->dot);
+  // Only the first command (outer shape) gets a fill
+  if (index == 0) {
+    gdraw_command_set_fill_color(cmd, colors->face);
+  }
+  return true;
+}
+
+// ============================================================
+// Internal: draw the D20 icosahedron from PDC + number overlay
+// ============================================================
+static void prv_draw_d20(GContext *ctx, GPoint center, int value,
+                          DieColors colors) {
+  if (!s_d20_image) return;
+
+  // Recolor all commands to match current die color setting
+  GDrawCommandList *cmd_list = gdraw_command_image_get_command_list(s_d20_image);
+  gdraw_command_list_iterate(cmd_list, prv_recolor_cb, &colors);
+
+  // Centre the PDC image on the canvas
+  GSize img_size = gdraw_command_image_get_bounds_size(s_d20_image);
+  GPoint offset = GPoint(center.x - img_size.w / 2,
+                         center.y - img_size.h / 2);
+  gdraw_command_image_draw(ctx, s_d20_image, offset);
+
+  // Draw number text on top (centred in the upper face area)
+  char buf[4];
+  snprintf(buf, sizeof(buf), "%d", value);
+  GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+  int16_t text_h = 34;
+  int16_t text_w = 40;
+  GRect text_rect = GRect(
+    center.x - text_w / 2,
+    center.y - text_h / 2 - 2,
+    text_w,
+    text_h
+  );
+  graphics_context_set_text_color(ctx, colors.dot);
+  graphics_draw_text(ctx, buf, font, text_rect,
+                     GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
+}
+
+// ============================================================
 // Public: dice_draw
 // ============================================================
 void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors) {
@@ -222,8 +262,7 @@ void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors c
                         colors.face, colors.dot, -2);
       break;
     case DICE_TYPE_D20:
-      prv_draw_numbered(ctx, center, s_path_d20, val,
-                        colors.face, colors.dot, -2);
+      prv_draw_d20(ctx, center, val, colors);
       break;
     default:
       break;
