@@ -1,0 +1,4 @@
+build/*
+.vscode/*
+.lock-waf_darwin_build
+.github/skills/*

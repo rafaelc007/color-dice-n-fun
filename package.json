@@ -1,0 +1,40 @@
+{
+  "name": "color-dice-n-fun",
+  "author": "MakeAwesomeHappen",
+  "version": "1.0.0",
+  "keywords": ["pebble-app"],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Dice Roller",
+    "uuid": "b46f2ea5-767b-4398-bcd6-fe9da12bdaa5",
+    "sdkVersion": "3",
+    "enableMultiJS": false,
+    "targetPlatforms": [
+      "emery",
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "resources": {
+      "media": [
+        {
+          "type": "png",
+          "name": "ICON_UP",
+          "file": "images/icon_action_up.png"
+        },
+        {
+          "type": "png",
+          "name": "ICON_SELECT",
+          "file": "images/icon_action_select.png"
+        },
+        {
+          "type": "png",
+          "name": "ICON_DOWN",
+          "file": "images/icon_action_down.png"
+        }
+      ]
+    }
+  }
+}
