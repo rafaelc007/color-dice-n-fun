@@ -22,6 +22,10 @@ const char *DIE_COLOR_LABELS[NUM_DIE_COLORS] = {
   "White", "Yellow", "Blue", "Red", "Green", "Dark",
 };
 
+const char *DICE_COUNT_LABELS[MAX_DICE_COUNT] = {
+  "1", "2", "3", "4", "5", "6",
+};
+
 // ============================================================
 // Shared settings instance
 // ============================================================
@@ -32,6 +36,7 @@ AppSettings g_settings;
 // ============================================================
 void settings_init(void) {
   g_settings.die_type_idx  = 1;          // d6
+  g_settings.dice_count    = 0;          // 1 die
   g_settings.shake_to_roll = false;
   g_settings.bg_color      = BG_GREEN;
   g_settings.die_color     = DIE_WHITE;

@@ -48,13 +48,18 @@ typedef struct {
 // Renders the die face centred within canvas_bounds using the
 // supplied colors.
 // ============================================================
-void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors);
+// Renders one die face centred at 'center' within a square cell of 'side' pixels.
+void dice_draw(GContext *ctx, const Dice *dice, GPoint center, int16_t side, DieColors colors);
 
-// Call once in window_load with the canvas bounds.
-// Pre-allocates GPath objects sized to fit the canvas.
-void dice_paths_create(GRect canvas_bounds);
+// Call once in window_load with the initial die size in pixels.
+// Pre-allocates GPath objects and loads PDC resources.
+void dice_paths_create(int16_t side);
 
-// Call once in window_unload. Frees all GPath objects.
+// Destroy and re-create only the D4 GPath at a new size.
+// Call whenever the layout changes (dice count changes).
+void dice_paths_resize_d4(int16_t side);
+
+// Call once in window_unload. Frees all GPath objects and PDC images.
 void dice_paths_destroy(void);
 
 // ============================================================

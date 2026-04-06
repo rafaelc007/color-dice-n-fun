@@ -8,7 +8,7 @@
 #define NUM_SETTINGS_ROWS 4
 
 // Row indices — keep in sync with s_items[] order
-#define ROW_DIE_TYPE    0
+#define ROW_DICE_COUNT  0
 #define ROW_SHAKE       1
 #define ROW_BG_COLOR    2
 #define ROW_DIE_COLOR   3
@@ -29,8 +29,8 @@ static char s_subtitles[NUM_SETTINGS_ROWS][16];
 // Internal: fill subtitle buffers from current g_settings
 // ============================================================
 static void prv_rebuild_subtitles(void) {
-  snprintf(s_subtitles[ROW_DIE_TYPE], sizeof(s_subtitles[ROW_DIE_TYPE]),
-           "%s", DIE_TYPE_LABELS[g_settings.die_type_idx]);
+  snprintf(s_subtitles[ROW_DICE_COUNT], sizeof(s_subtitles[ROW_DICE_COUNT]),
+           "%s", DICE_COUNT_LABELS[g_settings.dice_count]);
 
   snprintf(s_subtitles[ROW_SHAKE], sizeof(s_subtitles[ROW_SHAKE]),
            "%s", g_settings.shake_to_roll ? "On" : "Off");
@@ -49,8 +49,8 @@ static void prv_rebuild_subtitles(void) {
 // ============================================================
 static void prv_select_cb(int index, void *context) {
   switch (index) {
-    case ROW_DIE_TYPE:
-      g_settings.die_type_idx = (g_settings.die_type_idx + 1) % NUM_DIE_TYPES;
+    case ROW_DICE_COUNT:
+      g_settings.dice_count = (g_settings.dice_count + 1) % MAX_DICE_COUNT;
       break;
     case ROW_SHAKE:
       g_settings.shake_to_roll = !g_settings.shake_to_roll;
@@ -81,9 +81,9 @@ static void prv_menu_window_load(Window *window) {
   prv_rebuild_subtitles();
 
   // Build menu items
-  s_items[ROW_DIE_TYPE] = (SimpleMenuItem) {
-    .title    = "Dice Type",
-    .subtitle = s_subtitles[ROW_DIE_TYPE],
+  s_items[ROW_DICE_COUNT] = (SimpleMenuItem) {
+    .title    = "Number of Dice",
+    .subtitle = s_subtitles[ROW_DICE_COUNT],
     .callback = prv_select_cb,
   };
   s_items[ROW_SHAKE] = (SimpleMenuItem) {

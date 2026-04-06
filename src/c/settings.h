@@ -38,11 +38,15 @@ typedef enum {
 
 extern const char *DIE_COLOR_LABELS[NUM_DIE_COLORS];
 
+#define MAX_DICE_COUNT 6
+extern const char *DICE_COUNT_LABELS[MAX_DICE_COUNT];  // { "1" .. "6" }
+
 // ============================================================
 // App settings aggregate
 // ============================================================
 typedef struct {
   int           die_type_idx;   // index into DIE_TYPE_SEQUENCE[]
+  int           dice_count;     // 0-based index into DICE_COUNT_LABELS (0 = 1 die)
   bool          shake_to_roll;
   BgColorOption bg_color;
   DieColorOption die_color;

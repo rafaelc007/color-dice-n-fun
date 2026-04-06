@@ -98,25 +98,13 @@ static GPoint  s_d4_pts[3];
 static GDrawCommandImage *s_d10_image = NULL;
 static GDrawCommandImage *s_d20_image = NULL;
 
-// Helper: compute how large the die face will be for given canvas bounds
-static int16_t prv_compute_side(GRect canvas_bounds) {
-  int16_t short_side = canvas_bounds.size.w < canvas_bounds.size.h
-                       ? canvas_bounds.size.w : canvas_bounds.size.h;
-  return (short_side * 60) / 100;
-}
-
 // ============================================================
-// Public: dice_paths_create
-// Call once in window_load with the actual canvas bounds.
+// Internal: build the D4 GPath for a given die side length
 // ============================================================
-void dice_paths_create(GRect canvas_bounds) {
-  int16_t side = prv_compute_side(canvas_bounds);
+static void prv_build_d4_path(int16_t side) {
   int16_t R = side / 2;
-
-  // D4 — equilateral triangle, point up
-  // Vertices: top centre, bottom-right, bottom-left (wound clockwise)
   for (int i = 0; i < 3; i++) {
-    int32_t angle = (TRIG_MAX_ANGLE * i) / 3;  // 0, 120, 240 degrees
+    int32_t angle = (TRIG_MAX_ANGLE * i) / 3;
     s_d4_pts[i] = GPoint(
       (int16_t)(((int32_t)R * sin_lookup(angle)) / TRIG_MAX_RATIO),
       (int16_t)(-(((int32_t)R * cos_lookup(angle)) / TRIG_MAX_RATIO))
@@ -124,12 +112,32 @@ void dice_paths_create(GRect canvas_bounds) {
   }
   GPathInfo d4_info = { .num_points = 3, .points = s_d4_pts };
   s_path_d4 = gpath_create(&d4_info);
+}
+
+// ============================================================
+// Public: dice_paths_create
+// Call once in window_load with the initial die side in pixels.
+// ============================================================
+void dice_paths_create(int16_t side) {
+  int16_t R = side / 2;
+  (void)R;
+
+  prv_build_d4_path(side);
 
   // D10 — loaded from PDC resource (faceted gem wireframe)
   s_d10_image = gdraw_command_image_create_with_resource(RESOURCE_ID_DIE_D10);
 
   // D20 — loaded from PDC resource (icosahedron wireframe)
   s_d20_image = gdraw_command_image_create_with_resource(RESOURCE_ID_DIE_D20);
+}
+
+// ============================================================
+// Public: dice_paths_resize_d4
+// Destroy and re-create the D4 GPath at a new size.
+// ============================================================
+void dice_paths_resize_d4(int16_t side) {
+  if (s_path_d4) { gpath_destroy(s_path_d4); s_path_d4 = NULL; }
+  prv_build_d4_path(side);
 }
 
 // ============================================================
@@ -195,49 +203,100 @@ static bool prv_recolor_cb(GDrawCommand *cmd, uint32_t index, void *context) {
 }
 
 // ============================================================
-// Internal: draw a PDC die with number overlay (D10, D20)
+// Scaling context passed to iterate callbacks
+// ============================================================
+typedef struct {
+  GPoint img_centre;  // centre of the image in image-local coords
+  int32_t num;        // scale numerator
+  int32_t den;        // scale denominator
+  bool    restore;    // true = undo the last scaling pass
+  GPoint  saved[64];  // original points (max 64 per command)
+  int     save_idx;   // rolling index into saved[]
+} ScaleCtx;
+
+static bool prv_scale_cmd_cb(GDrawCommand *cmd, uint32_t index, void *context) {
+  ScaleCtx *sc = (ScaleCtx *)context;
+  uint16_t npts = gdraw_command_get_num_points(cmd);
+  for (uint16_t p = 0; p < npts; p++) {
+    GPoint pt = gdraw_command_get_point(cmd, p);
+    if (sc->restore) {
+      gdraw_command_set_point(cmd, p, sc->saved[sc->save_idx++]);
+    } else {
+      if (sc->save_idx < 64) sc->saved[sc->save_idx++] = pt;
+      GPoint scaled = GPoint(
+        sc->img_centre.x + (int16_t)(((int32_t)(pt.x - sc->img_centre.x) * sc->num) / sc->den),
+        sc->img_centre.y + (int16_t)(((int32_t)(pt.y - sc->img_centre.y) * sc->num) / sc->den)
+      );
+      gdraw_command_set_point(cmd, p, scaled);
+    }
+  }
+  return true;
+}
+
+// ============================================================
+// Internal: draw a PDC die at target_side pixels with number overlay
 // ============================================================
 static void prv_draw_pdc(GContext *ctx, GDrawCommandImage *image, GPoint center,
-                          int value, DieColors colors, int16_t text_dy) {
+                          int16_t target_side, int value, DieColors colors,
+                          int16_t text_dy) {
   if (!image) return;
 
   GDrawCommandList *cmd_list = gdraw_command_image_get_command_list(image);
   gdraw_command_list_iterate(cmd_list, prv_recolor_cb, &colors);
 
   GSize img_size = gdraw_command_image_get_bounds_size(image);
+
+  // Determine native "long side" of the PDC image
+  int16_t native = img_size.w > img_size.h ? img_size.w : img_size.h;
+  bool needs_scale = (target_side > 0 && target_side != native && native > 0);
+
+  ScaleCtx sc;
+  if (needs_scale) {
+    sc.img_centre = GPoint(img_size.w / 2, img_size.h / 2);
+    sc.num     = (int32_t)target_side;
+    sc.den     = (int32_t)native;
+    sc.restore = false;
+    sc.save_idx = 0;
+    gdraw_command_list_iterate(cmd_list, prv_scale_cmd_cb, &sc);
+    // img_size intentionally NOT updated: scaled points remain in the
+    // original coordinate space, so the draw offset must use the original size.
+  }
+
   GPoint offset = GPoint(center.x - img_size.w / 2,
                          center.y - img_size.h / 2);
   gdraw_command_image_draw(ctx, image, offset);
 
+  if (needs_scale) {
+    sc.restore  = true;
+    sc.save_idx = 0;
+    gdraw_command_list_iterate(cmd_list, prv_scale_cmd_cb, &sc);
+  }
+
+  // Number text — scale font box with die size
   char buf[4];
   snprintf(buf, sizeof(buf), "%d", value);
-  GFont font = fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
-  GRect text_rect = GRect(center.x - 20, center.y - 17 + text_dy, 40, 34);
+  int16_t font_size = (target_side > 60) ? 34 : (target_side > 30 ? 24 : 18);
+  GFont font = (target_side > 60)
+    ? fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD)
+    : (target_side > 30
+        ? fonts_get_system_font(FONT_KEY_GOTHIC_18_BOLD)
+        : fonts_get_system_font(FONT_KEY_GOTHIC_14_BOLD));
+  int16_t text_w = (target_side > 60) ? 40 : target_side;
+  GRect text_rect = GRect(center.x - text_w / 2,
+                          center.y - font_size / 2 + text_dy,
+                          text_w, font_size + 6);
   graphics_context_set_text_color(ctx, colors.dot);
   graphics_draw_text(ctx, buf, font, text_rect,
                      GTextOverflowModeWordWrap, GTextAlignmentCenter, NULL);
 }
 
 // ============================================================
-// Internal: draw the D20 icosahedron from PDC + number overlay
-// ============================================================
-static void prv_draw_d20(GContext *ctx, GPoint center, int value,
-                          DieColors colors) {
-  prv_draw_pdc(ctx, s_d20_image, center, value, colors, -2);
-}
-
-// ============================================================
 // Public: dice_draw
+// center — where to place the die on the canvas
+// side   — bounding square size in pixels
 // ============================================================
-void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors colors) {
-  int16_t side = prv_compute_side(canvas_bounds);
-
-  // Centre of the canvas area
-  GPoint center = GPoint(
-    canvas_bounds.origin.x + canvas_bounds.size.w / 2,
-    canvas_bounds.origin.y + canvas_bounds.size.h / 2
-  );
-
+void dice_draw(GContext *ctx, const Dice *dice, GPoint center, int16_t side,
+               DieColors colors) {
   int val = dice->current_display_value;
 
   switch (dice->type) {
@@ -249,10 +308,10 @@ void dice_draw(GContext *ctx, const Dice *dice, GRect canvas_bounds, DieColors c
       prv_draw_d6(ctx, center, side, val, colors.face, colors.dot);
       break;
     case DICE_TYPE_D10:
-      prv_draw_pdc(ctx, s_d10_image, center, val, colors, -2);
+      prv_draw_pdc(ctx, s_d10_image, center, side, val, colors, -2);
       break;
     case DICE_TYPE_D20:
-      prv_draw_d20(ctx, center, val, colors);
+      prv_draw_pdc(ctx, s_d20_image, center, side, val, colors, -2);
       break;
     default:
       break;

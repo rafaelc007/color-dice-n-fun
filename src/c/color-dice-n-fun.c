@@ -16,6 +16,7 @@
 // 50 ms ≈ 20 fps; battery impact is negligible for a ~1 s burst.
 // ============================================================
 #define ANIM_INTERVAL_MS 50
+#define MAX_DICE 6
 
 // ============================================================
 // App globals
@@ -29,7 +30,33 @@ static GBitmap        *s_icon_select;
 static GBitmap        *s_icon_down;
 
 static AppTimer       *s_anim_timer;
-static Dice            s_die;
+static Dice            s_dice[MAX_DICE];
+static int             s_dice_count = 1;
+static GRect           s_canvas_bounds;  // stored for use in button handlers
+
+// ============================================================
+// Layout helper
+// Divides canvas into a grid of cells, one per die.
+// Fills centers_out[] with the centre of each cell.
+// Returns the die side length (60% of smaller cell dimension).
+// ============================================================
+static int16_t prv_compute_layout(int count, GRect canvas, GPoint centers_out[MAX_DICE]) {
+  int cols = (count <= 2) ? 1 : 2;
+  int rows = (count + cols - 1) / cols;
+  int16_t cell_w = canvas.size.w / cols;
+  int16_t cell_h = canvas.size.h / rows;
+  int16_t min_cell = (cell_w < cell_h) ? cell_w : cell_h;
+  int16_t side = (min_cell * 79) / 100;
+  for (int i = 0; i < count; i++) {
+    int col = i % cols;
+    int row = i / cols;
+    centers_out[i] = GPoint(
+      canvas.origin.x + col * cell_w + cell_w / 2,
+      canvas.origin.y + row * cell_h + cell_h / 2
+    );
+  }
+  return side;
+}
 
 // ============================================================
 // Animation timer callback
@@ -39,7 +66,10 @@ static Dice            s_die;
 static void anim_timer_callback(void *context) {
   s_anim_timer = NULL;
 
-  bool still_going = dice_animate_step(&s_die);
+  bool still_going = false;
+  for (int i = 0; i < s_dice_count; i++) {
+    still_going |= dice_animate_step(&s_dice[i]);
+  }
   layer_mark_dirty(s_canvas_layer);
 
   if (still_going) {
@@ -57,25 +87,55 @@ static void canvas_update_proc(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, settings_get_bg_color());
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
 
-  // Die face + dot colors from current settings
+  // Compute layout and draw each die
+  GPoint centers[MAX_DICE];
   DieColors die_colors = settings_get_die_colors();
-  dice_draw(ctx, &s_die, bounds, die_colors);
+  int16_t side = prv_compute_layout(s_dice_count, bounds, centers);
+  for (int i = 0; i < s_dice_count; i++) {
+    dice_draw(ctx, &s_dice[i], centers[i], side, die_colors);
+  }
 }
 
 // Redraw the canvas whenever this window returns to the top of the
 // stack — including after the settings menu is popped.
 static void window_appear(Window *window) {
-  // Sync die type from settings; reset display value if out of range
   DiceType new_type = DIE_TYPE_SEQUENCE[g_settings.die_type_idx];
-  if (s_die.type != new_type) {
-    s_die.type = new_type;
-    int max_val = (int)new_type;
-    if (s_die.current_display_value > max_val) {
-      s_die.current_display_value = 1;
-      s_die.result_value = 1;
+  int new_count = g_settings.dice_count + 1;  // settings uses 0-based index
+
+  // Sync dice count from settings
+  if (new_count != s_dice_count) {
+    DiceType cur_type = s_dice[0].type;
+    if (new_count > s_dice_count) {
+      // Add dice
+      for (int i = s_dice_count; i < new_count; i++) {
+        s_dice[i] = (Dice) {
+          .type                  = cur_type,
+          .state                 = DICE_STATE_IDLE,
+          .current_display_value = 1,
+          .result_value          = 1,
+          .anim_tick             = 0,
+        };
+      }
     }
-    s_die.state = DICE_STATE_IDLE;
+    s_dice_count = new_count;
+    GPoint tmp[MAX_DICE];
+    int16_t side = prv_compute_layout(s_dice_count, s_canvas_bounds, tmp);
+    dice_paths_resize_d4(side);
   }
+
+  // Sync die type from settings on all active dice
+  if (s_dice[0].type != new_type) {
+    int max_val = (int)new_type;
+    for (int i = 0; i < s_dice_count; i++) {
+      s_dice[i].type = new_type;
+      if (s_dice[i].current_display_value > max_val) {
+        s_dice[i].current_display_value = 1;
+        s_dice[i].result_value = 1;
+      }
+      s_dice[i].state = DICE_STATE_IDLE;
+    }
+  }
+
   layer_mark_dirty(s_canvas_layer);
 }
 
@@ -89,14 +149,30 @@ static void select_click_handler(ClickRecognizerRef recognizer, void *context) {
     s_anim_timer = NULL;
   }
 
-  dice_start_roll(&s_die);
+  for (int i = 0; i < s_dice_count; i++) {
+    dice_start_roll(&s_dice[i]);
+  }
   s_anim_timer = app_timer_register(ANIM_INTERVAL_MS, anim_timer_callback, NULL);
 }
 
 static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
-  // TODO: increase the number of active dice
-  (void)recognizer;
-  (void)context;
+  // Cycle to the next die type
+  g_settings.die_type_idx = (g_settings.die_type_idx + 1) % NUM_DIE_TYPES;
+  DiceType new_type = DIE_TYPE_SEQUENCE[g_settings.die_type_idx];
+  int max_val = (int)new_type;
+  for (int i = 0; i < s_dice_count; i++) {
+    s_dice[i].type = new_type;
+    if (s_dice[i].current_display_value > max_val) {
+      s_dice[i].current_display_value = 1;
+      s_dice[i].result_value = 1;
+    }
+    s_dice[i].state = DICE_STATE_IDLE;
+  }
+  // Resize D4 path to current layout side
+  GPoint tmp[MAX_DICE];
+  int16_t side = prv_compute_layout(s_dice_count, s_canvas_bounds, tmp);
+  dice_paths_resize_d4(side);
+  layer_mark_dirty(s_canvas_layer);
 }
 
 static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
@@ -118,12 +194,15 @@ static void window_load(Window *window) {
 
   // Canvas occupies everything to the left of the action bar
   GRect canvas_bounds = GRect(0, 0, bounds.size.w - ACTION_BAR_WIDTH, bounds.size.h);
+  s_canvas_bounds = canvas_bounds;  // store for button handlers
   s_canvas_layer = layer_create(canvas_bounds);
   layer_set_update_proc(s_canvas_layer, canvas_update_proc);
   layer_add_child(root, s_canvas_layer);
 
-  // Pre-allocate die shape paths sized to this canvas
-  dice_paths_create(canvas_bounds);
+  // Pre-allocate die shape paths sized for a single die
+  GPoint tmp[MAX_DICE];
+  int16_t init_side = prv_compute_layout(1, canvas_bounds, tmp);
+  dice_paths_create(init_side);
 
   // Load icon bitmaps from resources
   s_icon_up     = gbitmap_create_with_resource(RESOURCE_ID_ICON_UP);
@@ -139,8 +218,9 @@ static void window_load(Window *window) {
   action_bar_layer_set_click_config_provider(s_action_bar, click_config_provider);
   action_bar_layer_add_to_window(s_action_bar, window);
 
-  // Initialise die from settings — die type and face 1 at rest
-  s_die = (Dice) {
+  // Initialise dice array — start with one die at rest
+  s_dice_count = 1;
+  s_dice[0] = (Dice) {
     .type                  = DIE_TYPE_SEQUENCE[g_settings.die_type_idx],
     .state                 = DICE_STATE_IDLE,
     .current_display_value = 1,
