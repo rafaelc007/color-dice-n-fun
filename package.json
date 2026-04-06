@@ -1,12 +1,12 @@
 {
   "name": "color-dice-n-fun",
-  "author": "MakeAwesomeHappen",
+  "author": "vespucio",
   "version": "1.0.0",
   "keywords": ["pebble-app"],
   "private": true,
   "dependencies": {},
   "pebble": {
-    "displayName": "Dice Roller",
+    "displayName": "Dice & Fun",
     "uuid": "b46f2ea5-767b-4398-bcd6-fe9da12bdaa5",
     "sdkVersion": "3",
     "enableMultiJS": false,

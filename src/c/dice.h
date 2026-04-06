@@ -8,10 +8,10 @@
 // The numeric value equals the number of faces.
 // ============================================================
 typedef enum {
+  DICE_TYPE_D4  = 4,
   DICE_TYPE_D6  = 6,
-  // DICE_TYPE_D4  = 4,   // not yet implemented
-  // DICE_TYPE_D10 = 10,  // not yet implemented
-  // DICE_TYPE_D20 = 20,  // not yet implemented
+  DICE_TYPE_D10 = 10,
+  DICE_TYPE_D20 = 20,
 } DiceType;
 
 // ============================================================

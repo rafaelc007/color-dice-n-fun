@@ -1,5 +1,7 @@
 #include <pebble.h>
 #include "dice.h"
+#include "settings.h"
+#include "menu.h"
 
 // ============================================================
 // Resource IDs (auto-generated from package.json media names)
@@ -79,9 +81,7 @@ static void up_click_handler(ClickRecognizerRef recognizer, void *context) {
 }
 
 static void down_click_handler(ClickRecognizerRef recognizer, void *context) {
-  // TODO: open the dice-type menu
-  (void)recognizer;
-  (void)context;
+  menu_window_push();
 }
 
 static void click_config_provider(void *context) {
@@ -149,6 +149,7 @@ static void window_unload(Window *window) {
 // ============================================================
 static void init(void) {
   srand((unsigned int)time(NULL));
+  settings_init();
 
   s_window = window_create();
   window_set_window_handlers(s_window, (WindowHandlers) {
